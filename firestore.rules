@@ -1,0 +1,91 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to get user's role from Firestore
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    
+    // Helper function to check if user is a specific role
+    function hasRole(role) {
+      return isAuthenticated() && getUserRole() == role;
+    }
+    
+    // Users collection
+    match /users/{userId} {
+      // Users can read their own profile
+      // Teachers can read all user profiles
+      allow read: if isAuthenticated() && 
+        (request.auth.uid == userId || hasRole('teacher'));
+      
+      // Users can create their own profile during registration
+      allow create: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Users can update their own profile, teachers can update student attendance
+      allow update: if isAuthenticated() && 
+        (request.auth.uid == userId || hasRole('teacher'));
+    }
+    
+    // Email lookup collection (for parent-student linking)
+    match /usersByEmail/{email} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated();
+    }
+    
+    // Leave requests collection
+    match /leaveRequests/{requestId} {
+      // Students can read their own requests
+      // Parents can read their children's requests
+      // Teachers can read all requests
+      allow read: if isAuthenticated();
+      
+      // Only students can create leave requests
+      allow create: if hasRole('student') && 
+        request.resource.data.studentId == request.auth.uid;
+      
+      // Parents can update for approval (pending_parent -> pending_teacher or rejected)
+      // Teachers can update for final approval (pending_teacher -> approved or rejected)
+      allow update: if isAuthenticated() && (
+        // Parent approval
+        (hasRole('parent') && 
+          resource.data.status == 'pending_parent' &&
+          request.resource.data.status in ['pending_teacher', 'rejected']) ||
+        // Teacher approval
+        (hasRole('teacher') && 
+          resource.data.status == 'pending_teacher' &&
+          request.resource.data.status in ['approved', 'rejected'])
+      );
+    }
+    
+    // OD requests collection
+    match /odRequests/{requestId} {
+      // Students can read their own requests
+      // Parents can read their children's requests
+      // Teachers can read all requests
+      allow read: if isAuthenticated();
+      
+      // Only students can create OD requests
+      allow create: if hasRole('student') && 
+        request.resource.data.studentId == request.auth.uid;
+      
+      // Parents can update for approval (pending_parent -> pending_teacher or rejected)
+      // Teachers can update for final approval (pending_teacher -> approved or rejected)
+      allow update: if isAuthenticated() && (
+        // Parent approval
+        (hasRole('parent') && 
+          resource.data.status == 'pending_parent' &&
+          request.resource.data.status in ['pending_teacher', 'rejected']) ||
+        // Teacher approval
+        (hasRole('teacher') && 
+          resource.data.status == 'pending_teacher' &&
+          request.resource.data.status in ['approved', 'rejected'])
+      );
+    }
+  }
+}

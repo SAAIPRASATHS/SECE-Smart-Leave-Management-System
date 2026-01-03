@@ -1,0 +1,16 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    // OD Letter uploads
+    match /od-letters/{studentId}/{allPaths=**} {
+      // Only authenticated users can read
+      allow read: if request.auth != null;
+      
+      // Only the student who owns the folder can upload
+      allow write: if request.auth != null 
+        && request.auth.uid == studentId
+        && request.resource.size < 5 * 1024 * 1024  // 5MB max
+        && request.resource.contentType.matches('image/.*|application/pdf|application/msword|application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    }
+  }
+}
